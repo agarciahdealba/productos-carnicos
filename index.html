@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Comparador de Supermercados</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3"></script>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family:'Segoe UI',Tahoma,sans-serif; background:#eef2f7; color:#333; }
+
+    header {
+      background:linear-gradient(135deg,#1565c0,#0d47a1);
+      color:#fff; padding:16px 24px; text-align:center;
+      box-shadow:0 2px 8px rgba(0,0,0,0.15);
+    }
+    header h1 { font-size:1.3rem; letter-spacing:1px; }
+    header p { font-size:0.8rem; opacity:0.8; margin-top:2px; }
+
+    .tabs {
+      display:flex; justify-content:center; gap:4px; background:#fff;
+      padding:8px 16px; box-shadow:0 1px 4px rgba(0,0,0,0.08); position:sticky; top:0; z-index:100;
+    }
+    .tab {
+      padding:8px 18px; border-radius:20px; border:2px solid transparent;
+      background:#f0f4f8; color:#555; cursor:pointer; font-size:0.82rem; font-weight:600; transition:all 0.2s;
+    }
+    .tab:hover { background:#e3edf7; }
+    .tab.active { background:#1565c0; color:#fff; border-color:#1565c0; }
+
+    .page { display:none; padding:20px; max-width:1400px; margin:0 auto; }
+    .page.active { display:block; }
+
+    .filters {
+      display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px; align-items:center;
+      background:#fff; padding:12px 16px; border-radius:12px; box-shadow:0 1px 4px rgba(0,0,0,0.06);
+    }
+    .fg { display:flex; align-items:center; gap:5px; }
+    .fg label { font-size:0.72rem; color:#888; font-weight:600; text-transform:uppercase; }
+    select, input[type="text"], input[type="date"] {
+      padding:6px 10px; border-radius:8px; border:1.5px solid #ddd;
+      background:#fff; color:#333; font-size:0.8rem;
+    }
+    input[type="text"] { width:250px; }
+    select:focus, input:focus, input[type="date"]:focus { outline:none; border-color:#1565c0; box-shadow:0 0 0 2px rgba(21,101,192,0.15); }
+
+    .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px; margin-bottom:20px; }
+    .card {
+      background:#fff; border-radius:14px; padding:18px; text-align:center;
+      box-shadow:0 2px 8px rgba(0,0,0,0.06); border-left:4px solid #1565c0;
+    }
+    .card h3 { font-size:0.75rem; color:#888; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:6px; }
+    .card .big { font-size:2rem; font-weight:700; color:#1565c0; }
+    .card .sub { font-size:0.72rem; color:#aaa; margin-top:2px; }
+
+    .chart-row { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:20px; }
+    .chart-card {
+      background:#fff; border-radius:14px; padding:18px;
+      box-shadow:0 2px 8px rgba(0,0,0,0.06);
+    }
+    .chart-card h3 { font-size:0.82rem; color:#1565c0; margin-bottom:10px; font-weight:600; }
+    canvas { max-height:300px; }
+
+    .table-wrap { background:#fff; border-radius:14px; box-shadow:0 2px 8px rgba(0,0,0,0.06); overflow:hidden; }
+    table { width:100%; border-collapse:collapse; font-size:0.78rem; }
+    th { background:#f5f7fa; color:#666; padding:10px; text-align:left; font-weight:600; position:sticky; top:0; }
+    td { padding:8px 10px; border-bottom:1px solid #f0f0f0; }
+    tr:hover td { background:#f8fbff; }
+    .mb-badge { background:#1565c0; color:#fff; padding:2px 8px; border-radius:10px; font-size:0.68rem; }
+    .mf-badge { background:#90a4ae; color:#fff; padding:2px 8px; border-radius:10px; font-size:0.68rem; }
+    .link { color:#1565c0; text-decoration:none; font-weight:500; }
+    .link:hover { text-decoration:underline; }
+
+    .compare-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:10px; margin-top:12px; }
+    .compare-item {
+      background:#f8fbff; border-radius:12px; padding:14px; border:2px solid #e0e8f0;
+      text-align:center; transition:all 0.2s;
+    }
+    .compare-item.cheapest { border-color:#43a047; background:#e8f5e9; }
+    .compare-item.expensive { border-color:#e53935; background:#ffebee; }
+    .compare-item .super-name { font-size:0.82rem; font-weight:700; margin-bottom:4px; }
+    .compare-item .price { font-size:1.5rem; font-weight:700; color:#333; }
+    .compare-item .price-kg { font-size:0.75rem; color:#888; }
+    .compare-item .prod-name { font-size:0.68rem; color:#999; margin-top:6px; line-height:1.3; }
+
+    .cluster-list { max-height:400px; overflow-y:auto; background:#fff; border-radius:12px; box-shadow:0 1px 4px rgba(0,0,0,0.06); }
+    .cluster-item {
+      padding:10px 14px; border-bottom:1px solid #f0f0f0; cursor:pointer;
+      display:flex; justify-content:space-between; align-items:center; font-size:0.8rem; transition:background 0.15s;
+    }
+    .cluster-item:hover { background:#e3f2fd; }
+    .cluster-item.selected { background:#bbdefb; }
+    .cl-name { font-weight:500; }
+    .cl-count { background:#1565c0; color:#fff; padding:2px 8px; border-radius:10px; font-size:0.7rem; font-weight:600; }
+    .cl-cat { color:#999; font-size:0.68rem; margin-top:2px; }
+
+    .savings-box {
+      margin-top:14px; padding:12px 16px; background:#e8f5e9; border-radius:10px;
+      font-size:0.82rem; border-left:4px solid #43a047;
+    }
+
+    .cat-sidebar {
+      display:flex; flex-direction:column; gap:4px; width:220px; flex-shrink:0;
+    }
+    .cat-btn {
+      display:flex; align-items:center; gap:8px; padding:10px 14px; border-radius:10px;
+      background:#fff; border:1.5px solid #e0e8f0; cursor:pointer; font-size:0.8rem;
+      font-weight:500; transition:all 0.15s;
+    }
+    .cat-btn:hover { background:#e3f2fd; border-color:#90caf9; }
+    .cat-btn.active { background:#1565c0; color:#fff; border-color:#1565c0; }
+    .cat-icon { font-size:1.2rem; }
+
+    .no-data { text-align:center; padding:40px; color:#aaa; }
+
+    .active-filter {
+      display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+      background:#fff3e0; padding:10px 16px; border-radius:10px; margin-bottom:14px;
+      border-left:4px solid #ef6c00; font-size:0.8rem; color:#555;
+    }
+    .filter-tag {
+      display:inline-flex; align-items:center; gap:4px; background:#1565c0; color:#fff;
+      padding:3px 10px; border-radius:12px; font-size:0.72rem; font-weight:600; cursor:pointer;
+    }
+    .filter-tag:hover { background:#0d47a1; }
+    .reset-btn {
+      background:#e53935; color:#fff; border:none; padding:4px 12px; border-radius:12px;
+      font-size:0.72rem; font-weight:600; cursor:pointer;
+    }
+    .reset-btn:hover { background:#c62828; }
+
+    @media(max-width:768px) {
+      .chart-row { grid-template-columns:1fr; }
+      .cards { grid-template-columns:1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>COMPARADOR DE SUPERMERCADOS</h1>
+    <p>Encuentra el mejor precio de tu compra - Productos carnicos</p>
+  </header>
+
+  <div class="tabs">
+    <div class="tab active" data-page="overview">Resumen</div>
+    <div class="tab" data-page="compare">Comparador</div>
+    <div class="tab" data-page="health">Salud</div>
+    <div class="tab" data-page="explorer">Explorador</div>
+    <div class="tab" data-page="evolution">Evolucion</div>
+  </div>
+
+  <!-- RESUMEN -->
+  <div class="page active" id="page-overview">
+    <div id="ovFilterBar" style="display:none"></div>
+    <div class="cards" id="summaryCards"></div>
+    <div class="chart-row">
+      <div class="chart-card"><h3>Productos por supermercado</h3><canvas id="chartSuper"></canvas></div>
+      <div class="chart-card"><h3>Precio medio por supermercado (€/KG)</h3><canvas id="chartPriceSuper"></canvas></div>
+    </div>
+    <div class="chart-row">
+      <div class="chart-card"><h3>Productos por categoria</h3><canvas id="chartCat"></canvas></div>
+      <div class="chart-card"><h3>Marca blanca vs fabricante</h3><canvas id="chartMB"></canvas></div>
+    </div>
+    <div class="chart-row">
+      <div class="chart-card"><h3>Precio medio por tratamiento (€/KG)</h3><canvas id="chartTratamiento"></canvas></div>
+      <div class="chart-card"><h3>Precio medio por categoria (€/KG)</h3><canvas id="chartPriceCat"></canvas></div>
+    </div>
+  </div>
+
+  <!-- COMPARADOR -->
+  <div class="page" id="page-compare">
+    <div class="filters">
+      <div class="fg"><label>Buscar:</label><input type="text" id="clusterSearch" placeholder="jamon, pechuga, queso..."></div>
+      <div class="fg"><label>Categoria:</label><select id="clusterCat"><option value="">Todas</option></select></div>
+      <div class="fg"><label>Tratamiento:</label><select id="clusterTrat"><option value="">Todos</option></select></div>
+      <div class="fg"><label>Marca:</label><select id="clusterMarca"><option value="">Todas</option></select></div>
+    </div>
+    <div style="display:flex;gap:16px;">
+      <div style="width:380px;flex-shrink:0;">
+        <div style="font-size:0.82rem;font-weight:600;color:#1565c0;margin-bottom:8px;">Productos comparables: <span id="clusterCount">0</span></div>
+        <div class="cluster-list" id="clusterList"></div>
+      </div>
+      <div style="flex:1;" id="compareResult">
+        <div class="no-data">Selecciona un producto de la lista para comparar precios</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SALUD -->
+  <div class="page" id="page-health">
+    <div class="filters">
+      <div class="fg"><label>Categoria:</label><select id="healthCat"><option value="">Todas</option></select></div>
+      <div class="fg"><label>Tratamiento:</label><select id="healthTrat"><option value="">Todos</option></select></div>
+      <div class="fg"><label>Supermercado:</label><select id="healthSuper"><option value="">Todos</option></select></div>
+      <div class="fg"><label>Ordenar:</label>
+        <select id="healthSort">
+          <option value="kcal_asc">Menos calorias</option>
+          <option value="kcal_desc">Mas calorias</option>
+          <option value="grasas_asc">Menos grasas</option>
+          <option value="proteina_desc">Mas proteina</option>
+          <option value="sal_asc">Menos sal</option>
+        </select>
+      </div>
+    </div>
+    <div class="chart-row">
+      <div class="chart-card"><h3>Nutricion media por categoria (por 100g)</h3><canvas id="chartHealthCat"></canvas></div>
+      <div class="chart-card"><h3>Calorias medias por supermercado</h3><canvas id="chartHealthSuper"></canvas></div>
+    </div>
+    <div class="table-wrap" style="max-height:500px;overflow-y:auto;">
+      <table><thead><tr>
+        <th>Producto</th><th>Super</th><th>Categoria</th><th>Kcal</th><th>Grasas</th><th>Proteina</th><th>Sal</th><th>% Carnico</th><th>PVP</th>
+      </tr></thead><tbody id="healthBody"></tbody></table>
+    </div>
+  </div>
+
+  <!-- EXPLORADOR -->
+  <div class="page" id="page-explorer">
+    <div class="filters">
+      <div class="fg"><label>Buscar:</label><input type="text" id="expSearch" placeholder="Nombre, marca, fabricante..."></div>
+      <div class="fg"><label>Super:</label><select id="expSuper"><option value="">Todos</option></select></div>
+      <div class="fg"><label>Categoria:</label><select id="expCat"><option value="">Todas</option></select></div>
+      <div class="fg"><label>Tratamiento:</label><select id="expTrat"><option value="">Todos</option></select></div>
+      <div class="fg"><label>Tipo:</label>
+        <select id="expMB"><option value="">Todos</option><option value="true">Marca blanca</option><option value="false">Fabricante</option></select>
+      </div>
+    </div>
+    <div id="expStats" style="font-size:0.8rem;color:#888;margin-bottom:8px;"></div>
+    <div class="table-wrap" style="max-height:600px;overflow-y:auto;">
+      <table><thead><tr>
+        <th>Nombre</th><th>Super</th><th>Marca</th><th>Categoria</th><th>PVP</th><th>€/KG</th><th>Tipo</th><th>Kcal</th><th>Proteina</th>
+      </tr></thead><tbody id="expBody"></tbody></table>
+    </div>
+  </div>
+
+  <!-- EVOLUCION -->
+  <div class="page" id="page-evolution">
+    <div class="filters">
+      <div class="fg"><label>Buscar producto:</label><input type="text" id="evoSearch" placeholder="jamon, pechuga, queso..."></div>
+      <div class="fg"><label>Supermercado:</label><select id="evoSuper"><option value="">Todos</option></select></div>
+      <div class="fg"><label>Categoria:</label><select id="evoCat"><option value="">Todas</option></select></div>
+      <div class="fg"><label>Desde:</label><input type="date" id="evoFrom" value="2026-01-01"></div>
+      <div class="fg"><label>Hasta:</label><input type="date" id="evoTo" value="2026-03-09"></div>
+    </div>
+    <div style="display:flex;gap:16px;">
+      <div style="width:380px;flex-shrink:0;">
+        <div style="font-size:0.82rem;font-weight:600;color:#1565c0;margin-bottom:8px;">Productos: <span id="evoCount">0</span></div>
+        <div class="cluster-list" id="evoList" style="max-height:500px;"></div>
+      </div>
+      <div style="flex:1;">
+        <div id="evoChartWrap" class="chart-card" style="margin-bottom:16px;">
+          <h3 id="evoChartTitle">Selecciona un producto para ver su evolucion de precio</h3>
+          <canvas id="chartEvo" style="max-height:350px;"></canvas>
+        </div>
+        <div id="evoCompareWrap" class="chart-card" style="display:none;">
+          <h3>Comparacion entre supermercados</h3>
+          <canvas id="chartEvoCompare" style="max-height:300px;"></canvas>
+        </div>
+        <div id="evoStats" style="display:none;" class="chart-card">
+          <h3 style="margin-bottom:10px;">Resumen de precios</h3>
+          <div id="evoStatsContent"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+var DATA = null;
+var EVO = null;
+var CH = {};
+var SC = {
+  'alcampo.es':'#1565c0','hipercor.es':'#e53935','carrefour.es':'#43a047',
+  'consum.es':'#f9a825','gadisline.com':'#8e24aa',
+  'eroski.es':'#ef6c00','froiz.com':'#455a64','ahorramas.com':'#d81b60',
+  'mercadona.es':'#2e7d32','dia.es':'#e65100'
+};
+function sc(s){return SC[s]||'#78909c'}
+
+// Cross-filter state for Overview
+var OVF = {super:null, categoria:null, tratamiento:null, mb:null};
+
+Promise.all([
+  fetch('data.json').then(function(r){return r.json()}),
+  fetch('evolution.json').then(function(r){return r.json()})
+])
+.then(function(arr){
+  DATA=arr[0];
+  EVO=arr[1];
+  setup();
+})
+.catch(function(e){document.body.innerHTML='<div style="padding:40px;color:red">Error cargando datos: '+e.message+'</div>'});
+
+function setup(){
+  var cats=DATA.categorias, trats=DATA.tratamientos, sups=DATA.supermercados;
+  fillSel('clusterCat',cats); fillSel('healthCat',cats); fillSel('expCat',cats);
+  fillSel('clusterTrat',trats); fillSel('healthTrat',trats); fillSel('expTrat',trats);
+  fillSel('healthSuper',sups); fillSel('expSuper',sups); fillSel('evoSuper',sups);
+  fillSel('evoCat',cats);
+
+  // Build unique brands list sorted alphabetically
+  var marcaSet={};
+  DATA.products.forEach(function(p){if(p.marca)marcaSet[p.marca]=1});
+  var marcas=Object.keys(marcaSet).sort();
+  fillSel('clusterMarca',marcas);
+
+  on('clusterSearch','input',renderClusters);
+  on('clusterCat','change',renderClusters);
+  on('clusterTrat','change',renderClusters);
+  on('clusterMarca','change',renderClusters);
+  on('healthCat','change',renderHealth);
+  on('healthTrat','change',renderHealth);
+  on('healthSuper','change',renderHealth);
+  on('healthSort','change',renderHealth);
+  on('expSearch','input',renderExplorer);
+  on('expSuper','change',renderExplorer);
+  on('expCat','change',renderExplorer);
+  on('expTrat','change',renderExplorer);
+  on('expMB','change',renderExplorer);
+  on('evoSearch','input',renderEvoList);
+  on('evoSuper','change',renderEvoList);
+  on('evoCat','change',renderEvoList);
+  on('evoFrom','change',evoDateChange);
+  on('evoTo','change',evoDateChange);
+
+  document.querySelectorAll('.tab').forEach(function(t){
+    t.addEventListener('click',function(){
+      document.querySelectorAll('.tab').forEach(function(x){x.classList.remove('active')});
+      document.querySelectorAll('.page').forEach(function(x){x.classList.remove('active')});
+      this.classList.add('active');
+      document.getElementById('page-'+this.dataset.page).classList.add('active');
+    });
+  });
+
+  renderOverview();
+  renderClusters();
+  renderHealth();
+  renderExplorer();
+  renderEvoList();
+}
+
+function fillSel(id,arr){
+  var s=document.getElementById(id);
+  arr.forEach(function(v){var o=document.createElement('option');o.value=v;o.textContent=v;s.appendChild(o)});
+}
+function on(id,ev,fn){document.getElementById(id).addEventListener(ev,fn)}
+function val(id){return document.getElementById(id).value}
+
+// Toggle a cross-filter and re-render
+function ovToggle(key, value){
+  if(OVF[key]===value) OVF[key]=null;
+  else OVF[key]=value;
+  renderOverview();
+}
+function ovReset(){
+  OVF={super:null,categoria:null,tratamiento:null,mb:null};
+  renderOverview();
+}
+
+// Get filtered products for overview
+function ovProducts(){
+  return DATA.products.filter(function(p){
+    if(OVF.super && p.super!==OVF.super) return false;
+    if(OVF.categoria && p.categoria!==OVF.categoria) return false;
+    if(OVF.tratamiento && p.tratamiento!==OVF.tratamiento) return false;
+    if(OVF.mb!==null){
+      if(OVF.mb===true && !p.mb) return false;
+      if(OVF.mb===false && p.mb) return false;
+    }
+    return true;
+  });
+}
+
+// Show active filter bar
+function ovFilterBar(){
+  var bar=document.getElementById('ovFilterBar');
+  var any=OVF.super||OVF.categoria||OVF.tratamiento||OVF.mb!==null;
+  if(!any){bar.style.display='none';return;}
+  bar.style.display='flex';
+  var h='<div class="active-filter"><span>Filtros activos:</span>';
+  if(OVF.super) h+='<span class="filter-tag" onclick="ovToggle(\'super\',\''+OVF.super+'\')">Super: '+OVF.super+' ✕</span>';
+  if(OVF.categoria) h+='<span class="filter-tag" onclick="ovToggle(\'categoria\',\''+OVF.categoria+'\')">Cat: '+OVF.categoria+' ✕</span>';
+  if(OVF.tratamiento) h+='<span class="filter-tag" onclick="ovToggle(\'tratamiento\',\''+OVF.tratamiento+'\')">Trat: '+OVF.tratamiento+' ✕</span>';
+  if(OVF.mb===true) h+='<span class="filter-tag" onclick="ovToggle(\'mb\',true)">Marca blanca ✕</span>';
+  if(OVF.mb===false) h+='<span class="filter-tag" onclick="ovToggle(\'mb\',false)">Fabricante ✕</span>';
+  h+='<button class="reset-btn" onclick="ovReset()">Limpiar todo</button></div>';
+  bar.innerHTML=h;
+}
+
+// ===== OVERVIEW =====
+function renderOverview(){
+  ovFilterBar();
+  var P=ovProducts(), n=P.length;
+  var supers={};P.forEach(function(p){supers[p.super]=1});
+  var ns=Object.keys(supers).length;
+  var clSet={};P.forEach(function(p){if(p.cluster)clSet[p.cluster]=1});
+  var nc=0;
+  Object.keys(DATA.clusters).forEach(function(cl){
+    if(clSet[cl])nc++;
+  });
+  var mb=P.filter(function(p){return p.mb}).length;
+  var prices=P.filter(function(p){return p.ekg!=null});
+  var avg=prices.length?prices.reduce(function(s,p){return s+p.ekg},0)/prices.length:0;
+
+  document.getElementById('summaryCards').innerHTML=
+    kpi('Productos',n.toLocaleString(),'catalogo total')+
+    kpi('Supermercados',ns,'analizados')+
+    kpi('Comparables',nc,'en 2+ supers')+
+    kpi('Marca blanca',n?Math.round(mb/n*100)+'%':'0%',mb+' productos')+
+    kpi('Precio medio',avg?avg.toFixed(2)+'€':'–','por kg');
+
+  // Products per super
+  var sc2={};P.forEach(function(p){sc2[p.super]=(sc2[p.super]||0)+1});
+  var sl=Object.keys(sc2).sort(function(a,b){return sc2[b]-sc2[a]});
+  barHClick('chartSuper',sl,sl.map(function(s){return sc2[s]}),sl.map(sc),'super',OVF.super);
+
+  // Avg price per super
+  var sp={},sn={};
+  P.forEach(function(p){if(p.ekg==null)return;sp[p.super]=(sp[p.super]||0)+p.ekg;sn[p.super]=(sn[p.super]||0)+1});
+  var sl2=Object.keys(sp).sort(function(a,b){return sp[a]/sn[a]-sp[b]/sn[b]});
+  barHClick('chartPriceSuper',sl2,sl2.map(function(s){return+(sp[s]/sn[s]).toFixed(2)}),sl2.map(sc),'super',OVF.super);
+
+  // By category
+  var cc={};P.forEach(function(p){if(p.categoria)cc[p.categoria]=(cc[p.categoria]||0)+1});
+  var cl2=Object.keys(cc).sort(function(a,b){return cc[b]-cc[a]});
+  donutClick('chartCat',cl2,cl2.map(function(c){return cc[c]}),'categoria',OVF.categoria);
+
+  // MB vs MF stacked - clickable
+  var mbd={},mfd={};
+  P.forEach(function(p){if(p.mb)mbd[p.super]=(mbd[p.super]||0)+1;else mfd[p.super]=(mfd[p.super]||0)+1});
+  var mbl=Object.keys(sc2).sort();
+  stackedClick('chartMB',mbl,[
+    {label:'Marca blanca',data:mbl.map(function(s){return mbd[s]||0}),backgroundColor:'#1565c0'},
+    {label:'Fabricante',data:mbl.map(function(s){return mfd[s]||0}),backgroundColor:'#ef6c00'}
+  ]);
+
+  // Price by tratamiento
+  var tp={},tn={};
+  P.forEach(function(p){if(p.ekg==null||!p.tratamiento)return;tp[p.tratamiento]=(tp[p.tratamiento]||0)+p.ekg;tn[p.tratamiento]=(tn[p.tratamiento]||0)+1});
+  var tl=Object.keys(tp).sort(function(a,b){return tp[b]/tn[b]-tp[a]/tn[a]});
+  barHClick('chartTratamiento',tl,tl.map(function(t){return+(tp[t]/tn[t]).toFixed(2)}),tl.map(function(){return'#e53935'}),'tratamiento',OVF.tratamiento);
+
+  // Price by category
+  var cp={},cn2={};
+  P.forEach(function(p){if(p.ekg==null||!p.categoria)return;cp[p.categoria]=(cp[p.categoria]||0)+p.ekg;cn2[p.categoria]=(cn2[p.categoria]||0)+1});
+  var cpl=Object.keys(cp).sort(function(a,b){return cp[b]/cn2[b]-cp[a]/cn2[a]});
+  barHClick('chartPriceCat',cpl,cpl.map(function(c){return+(cp[c]/cn2[c]).toFixed(2)}),cpl.map(function(){return'#f9a825'}),'categoria',OVF.categoria);
+}
+
+function kpi(t,v,s){return'<div class="card"><h3>'+t+'</h3><div class="big">'+v+'</div><div class="sub">'+s+'</div></div>'}
+
+// ===== COMPARADOR =====
+function renderClusters(){
+  var q=(val('clusterSearch')||'').toLowerCase();
+  var cat=val('clusterCat'), trat=val('clusterTrat'), marca=val('clusterMarca');
+  var list=DATA.cluster_list.filter(function(c){
+    if(q&&c.name.toLowerCase().indexOf(q)===-1)return false;
+    if(cat&&c.cat!==cat)return false;
+    if(trat&&c.trat!==trat)return false;
+    if(marca){
+      var idxs=DATA.clusters[c.cl];
+      if(!idxs)return false;
+      var found=false;
+      for(var i=0;i<idxs.length;i++){
+        if(DATA.products[idxs[i]].marca===marca){found=true;break;}
+      }
+      if(!found)return false;
+    }
+    return true;
+  });
+  document.getElementById('clusterCount').textContent=list.length;
+  var h='';
+  list.forEach(function(c){
+    h+='<div class="cluster-item" data-cl="'+c.cl+'"><div><div class="cl-name">'+c.name+'</div><div class="cl-cat">'+c.cat+'</div></div><span class="cl-count">'+c.n+' supers</span></div>';
+  });
+  if(!list.length)h='<div class="no-data">Sin resultados</div>';
+  var el=document.getElementById('clusterList');
+  el.innerHTML=h;
+  el.querySelectorAll('.cluster-item').forEach(function(item){
+    item.addEventListener('click',function(){
+      el.querySelectorAll('.cluster-item').forEach(function(x){x.classList.remove('selected')});
+      this.classList.add('selected');
+      showCompare(this.dataset.cl);
+    });
+  });
+}
+
+function showCompare(cl){
+  var idx=DATA.clusters[cl];
+  if(!idx)return;
+  var items=idx.map(function(i){return DATA.products[i]});
+  var byS={};
+  items.forEach(function(p){
+    if(!byS[p.super]||(p.ekg!=null&&(!byS[p.super].ekg||p.ekg<byS[p.super].ekg)))byS[p.super]=p;
+  });
+  var sorted=Object.values(byS).sort(function(a,b){return(a.ekg||999)-(b.ekg||999)});
+  var cheap=sorted[0]&&sorted[0].ekg?sorted[0].super:null;
+  var exp=sorted.length>1&&sorted[sorted.length-1].ekg?sorted[sorted.length-1].super:null;
+
+  var h='<div style="background:#fff;border-radius:14px;padding:20px;box-shadow:0 2px 8px rgba(0,0,0,0.06)">';
+  h+='<h3 style="color:#1565c0;font-size:1rem;margin-bottom:4px">'+items[0].producto+' - '+(items[0].marca||items[0].fabricante||'')+'</h3>';
+  h+='<div style="font-size:0.75rem;color:#999;margin-bottom:14px">Categoria: '+items[0].categoria+' | Comparado en '+sorted.length+' supermercados</div>';
+  h+='<div class="compare-grid">';
+  sorted.forEach(function(p){
+    var cls=p.super===cheap?'cheapest':(p.super===exp?'expensive':'');
+    h+='<div class="compare-item '+cls+'">'+
+      '<div class="super-name" style="color:'+sc(p.super)+'">'+p.super+'</div>'+
+      '<div class="price">'+(p.pvp!=null?p.pvp.toFixed(2)+'€':'-')+'</div>'+
+      '<div class="price-kg">'+(p.ekg!=null?p.ekg.toFixed(2)+' €/kg':'-')+'</div>'+
+      '<div class="prod-name">'+p.nombre+'</div>'+
+      (p.mb?'<div style="margin-top:6px"><span class="mb-badge">Marca blanca</span></div>':'')+
+      '</div>';
+  });
+  h+='</div>';
+  if(sorted.length>=2&&sorted[0].ekg&&sorted[sorted.length-1].ekg){
+    var diff=sorted[sorted.length-1].ekg-sorted[0].ekg;
+    var pct=((diff/sorted[sorted.length-1].ekg)*100).toFixed(0);
+    h+='<div class="savings-box">Ahorro maximo: <strong style="color:#2e7d32">'+diff.toFixed(2)+' €/kg ('+pct+'%)</strong> comprando en <strong style="color:'+sc(sorted[0].super)+'">'+sorted[0].super+'</strong> vs '+sorted[sorted.length-1].super+'</div>';
+  }
+  h+='</div>';
+  document.getElementById('compareResult').innerHTML=h;
+}
+
+// ===== SALUD =====
+function renderHealth(){
+  var cat=val('healthCat'),trat=val('healthTrat'),sup=val('healthSuper'),sort=val('healthSort');
+  var prods=DATA.products.filter(function(p){
+    if(cat&&p.categoria!==cat)return false;
+    if(trat&&p.tratamiento!==trat)return false;
+    if(sup&&p.super!==sup)return false;
+    return p.kcal!=null;
+  });
+  var f=sort.split('_')[0],asc=sort.split('_')[1]==='asc';
+  prods.sort(function(a,b){return asc?(a[f]||0)-(b[f]||0):(b[f]||0)-(a[f]||0)});
+
+  var h='';
+  prods.slice(0,200).forEach(function(p){
+    h+='<tr><td>'+p.nombre.substring(0,55)+'</td>'+
+      '<td style="color:'+sc(p.super)+'">'+p.super+'</td>'+
+      '<td>'+p.categoria+'</td>'+
+      '<td>'+(p.kcal!=null?p.kcal:'')+'</td>'+
+      '<td>'+(p.grasas!=null?p.grasas:'')+'</td>'+
+      '<td>'+(p.proteina!=null?p.proteina:'')+'</td>'+
+      '<td>'+(p.sal!=null?p.sal:'')+'</td>'+
+      '<td>'+(p.pct_carnico!=null?p.pct_carnico+'%':'')+'</td>'+
+      '<td>'+(p.pvp!=null?p.pvp.toFixed(2)+'€':'')+'</td></tr>';
+  });
+  document.getElementById('healthBody').innerHTML=h;
+
+  // Nutrition by cat
+  var cn={};
+  DATA.products.filter(function(p){return p.kcal!=null}).forEach(function(p){
+    if(!cn[p.categoria])cn[p.categoria]={k:0,g:0,pr:0,s:0,n:0};
+    var c=cn[p.categoria];c.k+=p.kcal;c.g+=(p.grasas||0);c.pr+=(p.proteina||0);c.s+=(p.sal||0);c.n++;
+  });
+  var cl=Object.keys(cn).sort(function(a,b){return cn[b].k/cn[b].n-cn[a].k/cn[a].n});
+  stacked('chartHealthCat',cl,[
+    {label:'Kcal/10',data:cl.map(function(c){return+(cn[c].k/cn[c].n/10).toFixed(1)}),backgroundColor:'#e53935'},
+    {label:'Grasas',data:cl.map(function(c){return+(cn[c].g/cn[c].n).toFixed(1)}),backgroundColor:'#f9a825'},
+    {label:'Proteina',data:cl.map(function(c){return+(cn[c].pr/cn[c].n).toFixed(1)}),backgroundColor:'#43a047'},
+    {label:'Sal',data:cl.map(function(c){return+(cn[c].s/cn[c].n).toFixed(1)}),backgroundColor:'#1565c0'}
+  ]);
+
+  var sk={},sn2={};
+  DATA.products.filter(function(p){return p.kcal!=null}).forEach(function(p){
+    sk[p.super]=(sk[p.super]||0)+p.kcal;sn2[p.super]=(sn2[p.super]||0)+1;
+  });
+  var sl=Object.keys(sk).sort(function(a,b){return sk[a]/sn2[a]-sk[b]/sn2[b]});
+  barH('chartHealthSuper',sl,sl.map(function(s){return+(sk[s]/sn2[s]).toFixed(0)}),sl.map(sc));
+}
+
+// ===== EXPLORADOR =====
+function renderExplorer(){
+  var q=(val('expSearch')||'').toLowerCase();
+  var sup=val('expSuper'),cat=val('expCat'),trat=val('expTrat'),mb=val('expMB');
+  var prods=DATA.products.filter(function(p){
+    if(q&&p.nombre.toLowerCase().indexOf(q)===-1&&(p.marca||'').toLowerCase().indexOf(q)===-1&&(p.fabricante||'').toLowerCase().indexOf(q)===-1)return false;
+    if(sup&&p.super!==sup)return false;
+    if(cat&&p.categoria!==cat)return false;
+    if(trat&&p.tratamiento!==trat)return false;
+    if(mb==='true'&&!p.mb)return false;
+    if(mb==='false'&&p.mb)return false;
+    return true;
+  });
+  document.getElementById('expStats').textContent=prods.length.toLocaleString()+' productos';
+  var h='';
+  prods.slice(0,300).forEach(function(p){
+    h+='<tr>'+
+      '<td>'+(p.url?'<a class="link" href="'+p.url+'" target="_blank">'+p.nombre.substring(0,50)+'</a>':p.nombre.substring(0,50))+'</td>'+
+      '<td style="color:'+sc(p.super)+'">'+p.super+'</td>'+
+      '<td>'+(p.marca||'-')+'</td>'+
+      '<td>'+p.categoria+'</td>'+
+      '<td>'+(p.pvp!=null?p.pvp.toFixed(2)+'€':'')+'</td>'+
+      '<td>'+(p.ekg!=null?p.ekg.toFixed(2)+'€':'')+'</td>'+
+      '<td>'+(p.mb?'<span class="mb-badge">MB</span>':'<span class="mf-badge">MF</span>')+'</td>'+
+      '<td>'+(p.kcal||'')+'</td>'+
+      '<td>'+(p.proteina||'')+'</td></tr>';
+  });
+  document.getElementById('expBody').innerHTML=h;
+}
+
+// ===== EVOLUCION =====
+var EVO_COLORS = ['#1565c0','#e53935','#43a047','#f9a825','#8e24aa','#ef6c00','#00897b','#455a64','#d81b60','#2e7d32'];
+var EVO_SELECTED_CL = null;
+
+function evoDateChange(){
+  if(EVO_SELECTED_CL) showEvolution(EVO_SELECTED_CL);
+}
+
+function renderEvoList(){
+  var q=(val('evoSearch')||'').toLowerCase();
+  var sup=val('evoSuper'), cat=val('evoCat');
+  var list=DATA.cluster_list.filter(function(c){
+    if(q && c.name.toLowerCase().indexOf(q)===-1) return false;
+    if(cat && c.cat!==cat) return false;
+    // Check cluster has evo data (and optionally for the filtered super)
+    var idxs=DATA.clusters[c.cl];
+    if(!idxs) return false;
+    var hasEvo=false;
+    for(var i=0;i<idxs.length;i++){
+      var evoD=EVO[String(DATA.products[idxs[i]].id)];
+      if(!evoD) continue;
+      if(sup){
+        if(evoD[sup]){hasEvo=true;break;}
+      } else {
+        hasEvo=true;break;
+      }
+    }
+    return hasEvo;
+  });
+  document.getElementById('evoCount').textContent=list.length;
+  var h='';
+  list.forEach(function(c){
+    h+='<div class="cluster-item" data-cl="'+c.cl+'"><div><div class="cl-name">'+c.name+'</div><div class="cl-cat">'+c.cat+'</div></div><span class="cl-count">'+c.n+' supers</span></div>';
+  });
+  if(!list.length) h='<div class="no-data">Sin resultados</div>';
+  var el=document.getElementById('evoList');
+  el.innerHTML=h;
+  el.querySelectorAll('.cluster-item').forEach(function(item){
+    item.addEventListener('click',function(){
+      el.querySelectorAll('.cluster-item').forEach(function(x){x.classList.remove('selected')});
+      this.classList.add('selected');
+      showEvolution(this.dataset.cl);
+    });
+  });
+}
+
+function showEvolution(cl){
+  EVO_SELECTED_CL=cl;
+  var idxs=DATA.clusters[cl];
+  if(!idxs) return;
+  var firstProd=DATA.products[idxs[0]];
+
+  var dateFrom=val('evoFrom')||'';
+  var dateTo=val('evoTo')||'';
+
+  // Gather evolution for all supers in this cluster
+  var allEvo={};
+  idxs.forEach(function(idx){
+    var cp=DATA.products[idx];
+    var cpEvo=EVO[String(cp.id)];
+    if(cpEvo){
+      Object.keys(cpEvo).forEach(function(sup){
+        if(!allEvo[sup]){
+          // Filter by date range, keeping last point before range for continuity
+          var pts=cpEvo[sup];
+          if(dateFrom||dateTo){
+            var lastBefore=null;
+            var filtered=[];
+            for(var j=0;j<pts.length;j++){
+              if(dateFrom&&pts[j][0]<dateFrom){lastBefore=pts[j];}
+              else if(dateTo&&pts[j][0]>dateTo){break;}
+              else{filtered.push(pts[j]);}
+            }
+            if(lastBefore&&!filtered.length) filtered.push(lastBefore);
+            else if(lastBefore&&filtered.length&&filtered[0][0]>dateFrom) filtered.unshift([dateFrom,lastBefore[1]]);
+            pts=filtered;
+          }
+          if(pts.length) allEvo[sup]=pts;
+        }
+      });
+    }
+  });
+
+  var supFilter=val('evoSuper');
+
+  // Chart 1: Individual product evolution (all supers or filtered)
+  document.getElementById('evoChartTitle').textContent='Evolucion: '+(firstProd.producto||firstProd.nombre).substring(0,60);
+
+  var datasets=[];
+  var ci=0;
+  var statsData=[];
+  Object.keys(allEvo).sort().forEach(function(sup){
+    if(supFilter && sup!==supFilter) return;
+    var pts=allEvo[sup].slice();
+    // Extend line to cover full date range
+    var rangeFrom=dateFrom||pts[0][0];
+    var rangeTo=dateTo||pts[pts.length-1][0];
+    if(pts[0][0]>rangeFrom) pts.unshift([rangeFrom,pts[0][1]]);
+    if(pts[pts.length-1][0]<rangeTo) pts.push([rangeTo,pts[pts.length-1][1]]);
+    var color=SC[sup]||EVO_COLORS[ci%EVO_COLORS.length];
+    datasets.push({
+      label:sup,
+      data:pts.map(function(pt){return{x:pt[0],y:pt[1]}}),
+      borderColor:color,
+      backgroundColor:color+'33',
+      borderWidth:2,
+      pointRadius:pts.length>50?0:3,
+      fill:false,
+      tension:0.1,
+      stepped:'before'
+    });
+    // Stats
+    var prices=pts.map(function(pt){return pt[1]});
+    var minP=Math.min.apply(null,prices);
+    var maxP=Math.max.apply(null,prices);
+    var firstP=prices[0], lastP=prices[prices.length-1];
+    var change=lastP-firstP;
+    var changePct=firstP?((change/firstP)*100):0;
+    statsData.push({sup:sup,color:color,first:firstP,last:lastP,min:minP,max:maxP,change:change,changePct:changePct,from:pts[0][0],to:pts[pts.length-1][0]});
+    ci++;
+  });
+
+  // Draw main chart
+  if(CH['chartEvo']) CH['chartEvo'].destroy();
+  CH['chartEvo']=new Chart(document.getElementById('chartEvo'),{
+    type:'line',
+    data:{datasets:datasets},
+    options:{
+      responsive:true,
+      interaction:{mode:'index',intersect:false},
+      plugins:{legend:{labels:{color:'#555',font:{size:11}}},
+        tooltip:{callbacks:{label:function(ctx){return ctx.dataset.label+': '+ctx.parsed.y.toFixed(2)+'€'}}}},
+      scales:{
+        x:{type:'time',time:{unit:'month',displayFormats:{month:'MMM yy'}},ticks:{color:'#888',maxRotation:45},grid:{color:'#f0f0f0'}},
+        y:{ticks:{color:'#888',callback:function(v){return v.toFixed(2)+'€'}},grid:{color:'#f0f0f0'}}
+      }
+    }
+  });
+
+  // Show compare chart if multiple supers
+  var compareWrap=document.getElementById('evoCompareWrap');
+  if(datasets.length>1){
+    compareWrap.style.display='block';
+    // Bar chart: current price by super
+    var sups=statsData.map(function(s){return s.sup});
+    var lastPrices=statsData.map(function(s){return s.last});
+    var colors=statsData.map(function(s){return s.color});
+    if(CH['chartEvoCompare']) CH['chartEvoCompare'].destroy();
+    CH['chartEvoCompare']=new Chart(document.getElementById('chartEvoCompare'),{
+      type:'bar',
+      data:{labels:sups,datasets:[{label:'Precio actual (€)',data:lastPrices,backgroundColor:colors}]},
+      options:{responsive:true,indexAxis:'y',plugins:{legend:{display:false}},
+        scales:{x:{ticks:{color:'#888',callback:function(v){return v.toFixed(2)+'€'}},grid:{color:'#f0f0f0'}},y:{ticks:{color:'#555',font:{size:11}},grid:{display:false}}}}
+    });
+  } else {
+    compareWrap.style.display='none';
+  }
+
+  // Stats panel
+  var statsEl=document.getElementById('evoStats');
+  statsEl.style.display='block';
+  var sh='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;">';
+  statsData.forEach(function(s){
+    var arrow=s.change>0?'&#9650;':s.change<0?'&#9660;':'&#9654;';
+    var chColor=s.change>0?'#e53935':s.change<0?'#43a047':'#888';
+    sh+='<div style="background:#f8fbff;border-radius:10px;padding:12px;border-left:4px solid '+s.color+'">';
+    sh+='<div style="font-weight:700;color:'+s.color+';font-size:0.85rem;margin-bottom:6px">'+s.sup+'</div>';
+    sh+='<div style="font-size:0.75rem;color:#666">Periodo: '+s.from+' a '+s.to+'</div>';
+    sh+='<div style="font-size:0.75rem;color:#666;margin-top:4px">Primer precio: <b>'+s.first.toFixed(2)+'€</b> | Actual: <b>'+s.last.toFixed(2)+'€</b></div>';
+    sh+='<div style="font-size:0.75rem;color:#666">Min: <b>'+s.min.toFixed(2)+'€</b> | Max: <b>'+s.max.toFixed(2)+'€</b></div>';
+    sh+='<div style="font-size:0.85rem;margin-top:6px;color:'+chColor+'"><span>'+arrow+'</span> '+s.change.toFixed(2)+'€ ('+s.changePct.toFixed(1)+'%)</div>';
+    sh+='</div>';
+  });
+  sh+='</div>';
+  document.getElementById('evoStatsContent').innerHTML=sh;
+}
+
+// ===== CHARTS =====
+
+// Dim colors for non-selected bars
+function dimColors(colors,labels,activeVal){
+  if(!activeVal)return colors;
+  return colors.map(function(c,i){return labels[i]===activeVal?c:c+'33'});
+}
+
+// Bar chart with click → cross-filter
+function barHClick(id,labels,data,colors,filterKey,activeVal){
+  if(CH[id])CH[id].destroy();
+  var bgc=dimColors(colors,labels,activeVal);
+  CH[id]=new Chart(document.getElementById(id),{
+    type:'bar',data:{labels:labels,datasets:[{data:data,backgroundColor:bgc,borderColor:colors,borderWidth:activeVal?2:0}]},
+    options:{responsive:true,indexAxis:'y',
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:function(ctx){return ctx.parsed.x.toLocaleString()}}}},
+      scales:{x:{ticks:{color:'#888'},grid:{color:'#f0f0f0'}},y:{ticks:{color:'#555',font:{size:10}},grid:{display:false}}},
+      onClick:function(e,els){
+        if(!els.length)return;
+        var lbl=labels[els[0].index];
+        ovToggle(filterKey,lbl);
+      }
+    }
+  });
+}
+
+// Donut with click → cross-filter
+function donutClick(id,labels,data,filterKey,activeVal){
+  if(CH[id])CH[id].destroy();
+  var pal=['#1565c0','#e53935','#43a047','#f9a825','#8e24aa','#ef6c00','#00897b','#455a64','#d81b60','#2e7d32','#e65100','#5c6bc0','#00acc1','#8d6e63','#78909c','#c62828','#558b2f'];
+  var cols=pal.slice(0,labels.length);
+  var bgc=activeVal?cols.map(function(c,i){return labels[i]===activeVal?c:c+'33'}):cols;
+  CH[id]=new Chart(document.getElementById(id),{
+    type:'doughnut',data:{labels:labels,datasets:[{data:data,backgroundColor:bgc,borderColor:activeVal?cols:undefined,borderWidth:activeVal?2:1}]},
+    options:{responsive:true,
+      plugins:{legend:{labels:{color:'#555',font:{size:10}},position:'right'}},
+      onClick:function(e,els){
+        if(!els.length)return;
+        var lbl=labels[els[0].index];
+        ovToggle(filterKey,lbl);
+      }
+    }
+  });
+}
+
+// Stacked bar with click → filters by super (y-axis label) and MB/MF (dataset)
+function stackedClick(id,labels,datasets){
+  if(CH[id])CH[id].destroy();
+  CH[id]=new Chart(document.getElementById(id),{
+    type:'bar',data:{labels:labels,datasets:datasets},
+    options:{responsive:true,indexAxis:'y',
+      plugins:{legend:{labels:{color:'#555'}}},
+      scales:{x:{stacked:true,ticks:{color:'#888'},grid:{color:'#f0f0f0'}},y:{stacked:true,ticks:{color:'#555',font:{size:10}},grid:{display:false}}},
+      onClick:function(e,els){
+        if(!els.length)return;
+        var idx=els[0].index;
+        var dsIdx=els[0].datasetIndex;
+        var lbl=labels[idx];
+        // Click on super label
+        ovToggle('super',lbl);
+      }
+    }
+  });
+}
+
+// Plain bar (non-interactive, for other tabs)
+function barH(id,labels,data,colors){
+  if(CH[id])CH[id].destroy();
+  CH[id]=new Chart(document.getElementById(id),{
+    type:'bar',data:{labels:labels,datasets:[{data:data,backgroundColor:colors}]},
+    options:{responsive:true,indexAxis:'y',plugins:{legend:{display:false}},
+      scales:{x:{ticks:{color:'#888'},grid:{color:'#f0f0f0'}},y:{ticks:{color:'#555',font:{size:10}},grid:{display:false}}}}
+  });
+}
+function stacked(id,labels,datasets){
+  if(CH[id])CH[id].destroy();
+  CH[id]=new Chart(document.getElementById(id),{
+    type:'bar',data:{labels:labels,datasets:datasets},
+    options:{responsive:true,indexAxis:'y',plugins:{legend:{labels:{color:'#555'}}},
+      scales:{x:{stacked:true,ticks:{color:'#888'},grid:{color:'#f0f0f0'}},y:{stacked:true,ticks:{color:'#555',font:{size:10}},grid:{display:false}}}}
+  });
+}
+</script>
+</body>
+</html>
